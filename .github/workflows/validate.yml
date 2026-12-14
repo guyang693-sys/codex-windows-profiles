@@ -1,0 +1,41 @@
+name: Validate
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  powershell:
+    runs-on: windows-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Parse PowerShell sources
+        shell: powershell
+        run: |
+          $failed = $false
+          Get-ChildItem -Path . -Recurse -Include *.ps1 | ForEach-Object {
+            $tokens = $null
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile(
+              $_.FullName,
+              [ref]$tokens,
+              [ref]$errors
+            )
+            if ($errors.Count -gt 0) {
+              Write-Error "Syntax errors in $($_.FullName): $($errors.Message -join '; ')"
+              $failed = $true
+            }
+          }
+          if ($failed) { exit 1 }
+
+      - name: Check command wrapper usage error
+        shell: cmd
+        run: |
+          call src\Start-CodexProfile.cmd
+          if errorlevel 2 if not errorlevel 3 exit /b 0
+          exit /b 1
