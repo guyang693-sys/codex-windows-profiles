@@ -94,6 +94,26 @@ official packaged executable with a matching `--user-data-dir` argument:
 `CODEX_ELECTRON_USER_DATA_PATH` was verified inside the packaged Desktop app and
 is not a public configuration guarantee. A future app update may change it.
 
+## Troubleshooting
+
+### Browser verification finishes, but the Codex window does not advance
+
+The browser login flow returns to `http://localhost:1455/auth/callback`. That
+callback must reach the Codex process on your computer directly. If a proxy or
+system VPN sends loopback traffic to a remote node, the remote node tries to
+connect to its own `127.0.0.1:1455` and the login stalls.
+
+- Make sure loopback hosts such as `localhost`, `127.0.0.1`, and `::1` bypass
+  the proxy. Private or local network direct routing is also useful.
+- With Karing on Windows, open **Settings -> System Proxy -> domains that bypass
+  the system proxy** and remove `<-loopback>`. In Chromium-based browsers that
+  token cancels the implicit loopback bypass, allowing the callback to be sent
+  to the proxy instead of the local Codex listener.
+- In the proxy log, the callback should be handled locally or directly, not by
+  a remote node dialing `127.0.0.1:1455`.
+- Restart the affected Codex profile after changing proxy settings and retry
+  the sign-in flow.
+
 ## Good practices
 
 - Complete browser sign-in for one profile at a time.
