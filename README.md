@@ -45,6 +45,11 @@ The first launch opens a fresh sign-in window. Sign in with the account for
 that profile, then keep both Codex windows open. Launch the same name again to
 reopen the same profile.
 
+If Windows is configured to use a local proxy that is still starting, for
+example immediately after a reboot, the launcher waits up to 45 seconds for its
+port before starting Codex. Adjust this with `-ProxyWaitSeconds` or disable it
+with `-ProxyWaitSeconds 0`.
+
 You can also call PowerShell directly:
 
 ```powershell

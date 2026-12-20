@@ -41,6 +41,10 @@ cd codex-windows-profiles
 第一次启动会打开一个全新的登录窗口。用该配置对应的账号登录后，两套 Codex
 可以同时运行。以后再次启动同一个名字，就会回到同一套配置。
 
+如果 Windows 正在使用尚未启动完成的本地代理（例如刚开机时），启动器会先等待
+本地代理端口就绪，最多等待 45 秒。可以用 `-ProxyWaitSeconds` 调整时间，或用
+`-ProxyWaitSeconds 0` 关闭等待。
+
 也可以直接调用 PowerShell 脚本：
 
 ```powershell

@@ -8,6 +8,9 @@ param(
     [ValidateNotNullOrEmpty()]
     [string]$Root = (Join-Path $env:LOCALAPPDATA 'CodexAccounts'),
 
+    [ValidateRange(0, 300)]
+    [int]$ProxyWaitSeconds = 45,
+
     [switch]$CheckOnly
 )
 
@@ -34,6 +37,83 @@ function Resolve-CodexPackage {
     }
 }
 
+function Get-LocalProxyEndpoints {
+    try {
+        $settings = Get-ItemProperty `
+            -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings' `
+            -ErrorAction Stop
+        if ($settings.ProxyEnable -ne 1 -or [string]::IsNullOrWhiteSpace($settings.ProxyServer)) {
+            return @()
+        }
+
+        $endpoints = @()
+        foreach ($match in [regex]::Matches(
+            [string]$settings.ProxyServer,
+            '(?i)(?:^|=|//)(?:127\.0\.0\.1|localhost|\[::1\]):(\d{1,5})'
+        )) {
+            $port = 0
+            if ([int]::TryParse($match.Groups[1].Value, [ref]$port) -and
+                $port -ge 1 -and $port -le 65535) {
+                $endpoints += $port
+            }
+        }
+        return @($endpoints | Select-Object -Unique)
+    }
+    catch {
+        return @()
+    }
+}
+
+function Test-LocalProxyPort {
+    param([int]$Port)
+
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $result = $client.BeginConnect('127.0.0.1', $Port, $null, $null)
+        if ($result.AsyncWaitHandle.WaitOne(300)) {
+            $client.EndConnect($result)
+            return $true
+        }
+        return $false
+    }
+    catch {
+        return $false
+    }
+    finally {
+        $client.Close()
+    }
+}
+
+function Wait-ForLocalProxy {
+    param(
+        [int[]]$Ports,
+        [int]$TimeoutSeconds
+    )
+
+    if ($Ports.Count -eq 0 -or $TimeoutSeconds -le 0) {
+        return
+    }
+
+    foreach ($port in $Ports) {
+        if (Test-LocalProxyPort -Port $port) {
+            return
+        }
+    }
+
+    Write-Host "Waiting up to $TimeoutSeconds seconds for the local system proxy..."
+    $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        Start-Sleep -Milliseconds 500
+        foreach ($port in $Ports) {
+            if (Test-LocalProxyPort -Port $port) {
+                return
+            }
+        }
+    }
+
+    Write-Warning 'The local system proxy is not accepting connections; launching Codex anyway.'
+}
+
 try {
     if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) {
         throw 'This launcher supports Windows only.'
@@ -56,6 +136,7 @@ try {
     $codexHome = Join-Path $profileRoot 'codex-home'
     $appData = Join-Path $profileRoot 'app-data'
     $resolved = Resolve-CodexPackage
+    $localProxyPorts = @(Get-LocalProxyEndpoints)
 
     if ($CheckOnly) {
         [pscustomobject]@{
@@ -65,10 +146,13 @@ try {
             CodexHome = $codexHome
             SqliteHome = $codexHome
             AppData = $appData
+            LocalProxyPorts = $localProxyPorts
+            LocalProxyReady = @($localProxyPorts | Where-Object { Test-LocalProxyPort -Port $_ }).Count -gt 0
         }
         return
     }
 
+    Wait-ForLocalProxy -Ports $localProxyPorts -TimeoutSeconds $ProxyWaitSeconds
     New-Item -ItemType Directory -Path $codexHome, $appData -Force | Out-Null
 
     $previous = @{
